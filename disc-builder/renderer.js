@@ -49,7 +49,7 @@ function describeTools() {
     getToolsButton.textContent = getting ? 'Getting…' : 'Get tools'
   }
   if (job && job.id === 'loader-folder' && missing.length) return 'This job needs no tool.'
-  if (missing.length === 0) return 'xorriso, extract-xiso and chdman are ready.'
+  if (missing.length === 0) return 'All the tools are ready.'
   return `Missing: ${missing.join(', ')}. Press Get tools, or put each one in the extension's tools folder or on the PATH.`
 }
 
@@ -174,7 +174,8 @@ getToolsButton.addEventListener('click', async () => {
 })
 
 window.netshellBuilder.onTools((value) => {
-  toolState = value
+  toolState = value.tools || value
+  if (value.dolphinTool) dolphinInput.value = value.dolphinTool
   toolsLine.textContent = describeTools()
 })
 

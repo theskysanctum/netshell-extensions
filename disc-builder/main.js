@@ -20,7 +20,8 @@ const path = require('node:path')
 const { spawn, spawnSync } = require('node:child_process')
 const core = require('./vendor/netshell-core')
 
-const TOOLS = ['xorriso', 'extract-xiso', 'chdman']
+const TOOLS = ['xorriso', 'extract-xiso', 'chdman', 'DolphinTool']
+const DOLPHIN_PAGE = 'https://dolphin-emu.org/download/'
 
 const JOBS = {
   // The one this extension is for: a folder of `<platform key>/<rom>` becomes a disc the disc
@@ -89,9 +90,13 @@ function resolveDolphinTool() {
   return saved && fs.existsSync(saved) ? saved : ''
 }
 
+function resolveAny(name) {
+  return name === 'DolphinTool' ? resolveDolphinTool() : resolveTool(name)
+}
+
 function tools() {
   const found = {}
-  for (const name of TOOLS) found[name] = resolveTool(name)
+  for (const name of TOOLS) found[name] = resolveAny(name)
   return found
 }
 
@@ -103,6 +108,8 @@ const TOOL_SOURCES = {
   // The release zip, not the debug one beside it.
   'extract-xiso': { repo: 'XboxDev/extract-xiso', asset: /win64_release\.zip$/i, form: 'exe' },
   chdman: { repo: 'mamedev/mame', asset: /b_x64\.exe$/i, form: 'mame' },
+  // Dolphin has no GitHub releases; its own download page names the Windows file.
+  DolphinTool: { form: 'dolphin' },
 }
 
 function toolsDir() {
@@ -161,14 +168,58 @@ function findFile(folder, name) {
   return ''
 }
 
+/** The newest Windows x64 package that Dolphin's download page names. */
+async function dolphinPackage() {
+  const response = await fetch(DOLPHIN_PAGE, { headers: { 'User-Agent': 'NetShell-Disc-Builder' } })
+  if (!response.ok) throw new Error(`Dolphin's download page answered ${response.status}.`)
+  const page = await response.text()
+  const match = page.match(/https:\/\/dl\.dolphin-emu\.org\/releases\/[^"'\s]+?-x64\.7z/i)
+  if (!match) throw new Error("Dolphin's download page did not name a Windows x64 package.")
+  return { name: path.basename(match[0]), url: match[0] }
+}
+
+/** A .7z is opened by Windows' own tar, and by 7-Zip if tar cannot do it. */
+async function unpack7z(file, out) {
+  fs.mkdirSync(out, { recursive: true })
+  const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+  const tries = [[tar, ['-xf', file, '-C', out]]]
+  for (const sevenZip of ['C:\\Program Files\\7-Zip\\7z.exe', 'C:\\Program Files (x86)\\7-Zip\\7z.exe']) {
+    tries.push([sevenZip, ['x', '-y', `-o${out}`, file]])
+  }
+  let last = ''
+  for (const [tool, args] of tries) {
+    if (!fs.existsSync(tool)) continue
+    try {
+      await runAndWait(tool, args)
+      return
+    } catch (error) {
+      last = String(error.message || error)
+    }
+  }
+  throw new Error(`The .7z could not be opened. ${last || 'No tar or 7-Zip was found.'}`)
+}
+
 async function installTool(name, log) {
   const source = TOOL_SOURCES[name]
   if (!source) throw new Error(`${name} has no download here.`)
-  const asset = await releaseAsset(source.repo, source.asset)
-  log(`Getting ${asset.name} (${sizeText(asset.size)}) from ${source.repo}.\n`)
 
   const work = fs.mkdtempSync(path.join(os.tmpdir(), `netshell-get-${name.replace(/[^a-z0-9]/gi, '')}-`))
   try {
+    if (source.form === 'dolphin') {
+      const pack = await dolphinPackage()
+      log(`Getting ${pack.name} from dolphin-emu.org.\n`)
+      const bytes = await downloadFile(pack.url, path.join(work, pack.name))
+      log(`Downloaded ${sizeText(bytes)}.\n`)
+      const out = path.join(work, 'dolphin')
+      await unpack7z(path.join(work, pack.name), out)
+      const found = findFile(out, 'DolphinTool.exe')
+      if (!found) throw new Error('DolphinTool.exe was not in the Dolphin package.')
+      fs.copyFileSync(found, path.join(toolsDir(), 'DolphinTool.exe'))
+      return
+    }
+
+    const asset = await releaseAsset(source.repo, source.asset)
+    log(`Getting ${asset.name} (${sizeText(asset.size)}) from ${source.repo}.\n`)
     const file = path.join(work, asset.name)
     const bytes = await downloadFile(asset.url, file)
     log(`Downloaded ${sizeText(bytes)}.\n`)
@@ -213,14 +264,14 @@ async function installTool(name, log) {
 }
 
 async function downloadTools() {
-  const missing = TOOLS.filter((name) => !resolveTool(name))
+  const missing = TOOLS.filter((name) => !resolveAny(name))
   if (missing.length === 0) return { ok: true, got: [], tools: tools() }
   const got = []
   const failed = []
   for (const name of missing) {
     try {
       await installTool(name, (text) => send('builder:log', text))
-      if (!resolveTool(name)) throw new Error('It was unpacked, but it is not in the tools folder.')
+      if (!resolveAny(name)) throw new Error('It was unpacked, but it is not in the tools folder.')
       got.push(name)
       send('builder:log', `${name} is ready.\n`)
     } catch (error) {
@@ -228,7 +279,7 @@ async function downloadTools() {
       send('builder:log', `${name} failed: ${String(error.message || error)}\n`)
     }
   }
-  send('builder:tools', tools())
+  send('builder:tools', { tools: tools(), dolphinTool: resolveDolphinTool() })
   if (failed.length) return { ok: false, error: failed.join(' '), got, tools: tools() }
   return { ok: true, got, tools: tools() }
 }

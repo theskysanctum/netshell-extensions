@@ -62,15 +62,17 @@ Each tool is looked for in this extension's `tools` folder first, then on the PA
 | `xorriso` | An ISO9660 + Joliet image from a folder | GNU xorriso. On Windows the MSYS2 build from [dEajL3kA/xorriso-win32](https://github.com/dEajL3kA/xorriso-win32/releases) works; see below for where to put it |
 | `extract-xiso` | An Xbox XISO from a folder | [XboxDev/extract-xiso releases](https://github.com/XboxDev/extract-xiso/releases), the Win64 build |
 | `chdman` | A CHD from an ISO or a CUE/BIN, and back again | MAME's release package, beside `mame.exe` |
-| `DolphinTool` | An RVZ from a GameCube or Wii image | Dolphin itself: `DolphinTool.exe` sits beside `Dolphin.exe` |
+| `DolphinTool` | An RVZ from a GameCube or Wii image | Dolphin's own Windows package: Get tools takes `DolphinTool.exe` out of it |
 
-The GameCube/Wii job is the one tool that is not fetched for you, because DolphinTool comes inside
-Dolphin's own package. Pick it once with **Choose…** on its row; the path is remembered. It is
-looked for in the tools folder and on the PATH first, so a copy there needs no choosing.
+Dolphin has no releases on GitHub, so its own download page is read for the newest Windows x64
+`.7z`, and Windows' own `tar` opens it (7-Zip is used only if that fails). Only `DolphinTool.exe`
+is kept, so no Dolphin install is needed. If you already have a Dolphin, **Choose…** on the
+DolphinTool row points at its copy and the path is remembered.
 
 The window says which of the three it cannot find. **Get tools** fetches the ones that are missing
-from their own newest release: the MSYS2 xorriso zip, the release zip of extract-xiso, and MAME's
-Windows package, from which only `chdman.exe` is kept. Each goes into this extension's `tools`
+from their own newest release: the MSYS2 xorriso zip, the release zip of extract-xiso, MAME's
+Windows package (only `chdman.exe` is kept), and Dolphin's Windows package (only `DolphinTool.exe`
+is kept). Each goes into this extension's `tools`
 folder, and the progress shows in the log. The chdman download is about 84 MB. Nothing is written
 outside the tools folder and the output folder you pick. The loader-disc folder job needs no tool
 at all.
