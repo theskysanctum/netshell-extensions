@@ -226,6 +226,11 @@ function scan() {
   return { discs, emulators: found.length }
 }
 
+/** A path without its trailing separators, so a drive root "H:\\" matches "H:\\folder". */
+function trimRoot(value) {
+  return path.resolve(value).replace(/[\\/]+$/, '')
+}
+
 /** Starts the ROM of one disc, held to the folder that still carries the marker. */
 function start(payload) {
   const slug = String((payload && payload.slug) || '')
@@ -233,12 +238,15 @@ function start(payload) {
   const folder = String((payload && payload.folder) || '')
   try {
     if (!core.platforms.find(slug)) throw new Error('That disc does not name a platform NetShell knows.')
-    const disc = path.resolve(folder)
+    const disc = trimRoot(folder)
     const resolved = path.resolve(romPath)
     if (!resolved.startsWith(`${disc}${path.sep}`) || !isFile(path.join(disc, MARKER))) {
       throw new Error('That disc is not in the drive any more.')
     }
-    const onDrive = drives().some((drive) => disc.startsWith(`${path.resolve(drive.root)}${path.sep}`) || disc === path.resolve(drive.root))
+    const onDrive = drives().some((drive) => {
+      const root = trimRoot(drive.root)
+      return disc === root || disc.startsWith(`${root}${path.sep}`)
+    })
     if (!onDrive) throw new Error('That disc is not in the drive any more.')
     // The launch gets the same emulators the card showed: without them the core would look only in
     // the usual program folders and call a known emulator missing.
