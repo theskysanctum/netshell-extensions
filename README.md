@@ -27,7 +27,7 @@ of this repository is the copy NetShell runs.
 | Folder | What it does |
 | --- | --- |
 | `disc-loader` | Reads the disc in a drive, or a folder of discs, and starts its ROM with the emulator its platform key asks for. |
-| `disc-builder` | Makes an ISO, an Xbox ISO or a CHD from a folder or another image, with xorriso, extract-xiso and chdman. |
+| `disc-builder` | Builds a disc the disc loader reads (folder or ISO), and makes an Xbox ISO or a CHD with xorriso, extract-xiso and chdman. |
 
 Each extension's own README says what it needs and how its files are shaped.
 

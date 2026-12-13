@@ -15,12 +15,18 @@
 
 const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
 const fs = require('node:fs')
+const os = require('node:os')
 const path = require('node:path')
 const { spawn, spawnSync } = require('node:child_process')
+const core = require('./vendor/netshell-core')
 
 const TOOLS = ['xorriso', 'extract-xiso', 'chdman']
 
 const JOBS = {
+  // The one this extension is for: a folder of `<platform key>/<rom>` becomes a disc the disc
+  // loader reads, with the root, emu and rom markers written for every game.
+  loader: { label: 'Loader disc → ISO (xorriso)', kind: 'folder', tool: 'xorriso', output: 'iso' },
+  'loader-folder': { label: 'Loader disc → folder', kind: 'folder', tool: '', output: 'folder' },
   iso: { label: 'Folder → ISO (xorriso)', kind: 'folder', tool: 'xorriso', output: 'iso' },
   xiso: { label: 'Folder → Xbox ISO (extract-xiso)', kind: 'folder', tool: 'extract-xiso', output: 'iso' },
   chd: { label: 'Disc image → CHD (chdman)', kind: 'file', tool: 'chdman', output: 'chd' },
@@ -82,6 +88,72 @@ function safeLabel(text) {
   return cleaned.slice(0, 32) || 'DISC'
 }
 
+// Joliet holds 64 characters in a name; a longer disc folder is refused before a build starts.
+const JOLIET_NAME_LIMIT = 64
+
+/**
+ * What a loader disc source holds: one folder per platform key, and one or more ROM files in it.
+ * The key is checked against the platform table, so a typo is said here rather than at the loader.
+ */
+function planLoader(source) {
+  const discs = []
+  const unknown = []
+  const tooLong = []
+  let entries = []
+  try {
+    entries = fs.readdirSync(source, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+  } catch {
+    throw new Error('That folder cannot be read.')
+  }
+
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+    const platform = core.platforms.find(entry.name)
+    if (!platform) {
+      unknown.push(entry.name)
+      continue
+    }
+
+    let files = []
+    try {
+      files = fs
+        .readdirSync(path.join(source, entry.name), { withFileTypes: true })
+        .filter((file) => file.isFile() && !file.name.startsWith('.'))
+        .map((file) => file.name)
+        .sort((a, b) => a.localeCompare(b))
+    } catch {
+      files = []
+    }
+
+    for (const file of files) {
+      const name = path.basename(file, path.extname(file))
+      if (name.length > JOLIET_NAME_LIMIT) tooLong.push(`${entry.name}/${file}`)
+      discs.push({
+        key: platform.slug,
+        platform: platform.name,
+        file,
+        name,
+        source: path.join(source, entry.name, file),
+      })
+    }
+  }
+
+  return { discs, unknown, tooLong }
+}
+
+/** The disc loader's own shape: <key>/<game>/root, emu, rom and the ROM file itself. */
+function writeLoaderTree(plan, target) {
+  for (const disc of plan.discs) {
+    const folder = path.join(target, disc.key, disc.name)
+    fs.mkdirSync(folder, { recursive: true })
+    fs.copyFileSync(disc.source, path.join(folder, disc.file))
+    fs.writeFileSync(path.join(folder, 'root'), 'disc\n')
+    fs.writeFileSync(path.join(folder, 'emu'), `${disc.key}\n`)
+    fs.writeFileSync(path.join(folder, 'rom'), `${disc.file}\n`)
+  }
+  return plan.discs.length
+}
+
 /** The command line for a job, or an Error with a sentence the window can show. */
 function commandFor(job, source, outputDir, label) {
   const spec = JOBS[job]
@@ -129,10 +201,60 @@ function run(payload) {
   if (!outputDir || !fs.existsSync(outputDir)) return { ok: false, error: 'Pick an output folder first.' }
 
   let command
-  try {
-    command = commandFor(job, source, outputDir, label)
-  } catch (error) {
-    return { ok: false, error: String(error.message || error) }
+  let staging = ''
+  if (job === 'loader' || job === 'loader-folder') {
+    let plan
+    try {
+      plan = planLoader(source)
+    } catch (error) {
+      return { ok: false, error: String(error.message || error) }
+    }
+    if (plan.unknown.length) {
+      return { ok: false, error: `These folders are not platform keys: ${plan.unknown.join(', ')}. Use the key of the platform, such as psx, snes or megadrive.` }
+    }
+    if (plan.tooLong.length) {
+      return { ok: false, error: `These names are over ${JOLIET_NAME_LIMIT} characters, which a disc cannot hold: ${plan.tooLong.join(', ')}.` }
+    }
+    if (plan.discs.length === 0) {
+      return { ok: false, error: 'That folder holds no game files inside a platform folder.' }
+    }
+
+    if (job === 'loader-folder') {
+      const target = path.join(outputDir, `${path.basename(path.resolve(source))}-disc`)
+      if (fs.existsSync(target)) {
+        return { ok: false, error: `${target} is already there. Remove it, or pick another output folder.` }
+      }
+      try {
+        const count = writeLoaderTree(plan, target)
+        const settings = readSettings()
+        saveSettings({ ...settings, lastOutput: outputDir, label })
+        send('builder:done', { ok: true, result: target, bytes: 0, discs: count, folder: true })
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, error: `The disc folder could not be written: ${String(error.message || error)}` }
+      }
+    }
+
+    try {
+      command = commandFor('iso', source, outputDir, label)
+    } catch (error) {
+      return { ok: false, error: String(error.message || error) }
+    }
+    // The tree is staged outside the source and outside the output, then the ISO is built from it.
+    staging = fs.mkdtempSync(path.join(os.tmpdir(), 'netshell-loader-'))
+    try {
+      writeLoaderTree(plan, staging)
+    } catch (error) {
+      fs.rmSync(staging, { recursive: true, force: true })
+      return { ok: false, error: `The disc tree could not be written: ${String(error.message || error)}` }
+    }
+    command.args = command.args.map((arg) => (arg === source ? staging : arg))
+  } else {
+    try {
+      command = commandFor(job, source, outputDir, label)
+    } catch (error) {
+      return { ok: false, error: String(error.message || error) }
+    }
   }
 
   const settings = readSettings()
@@ -147,10 +269,12 @@ function run(payload) {
   child.stderr.on('data', forward)
   child.on('error', (error) => {
     child = null
+    if (staging) fs.rmSync(staging, { recursive: true, force: true })
     send('builder:done', { ok: false, error: String(error.message || error), result: command.result })
   })
   child.on('close', (code) => {
     child = null
+    if (staging) fs.rmSync(staging, { recursive: true, force: true })
     const made = fs.existsSync(command.result)
     if (code === 0 && made) {
       const bytes = fs.statSync(command.result).size
@@ -228,6 +352,21 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('builder:run', (_event, payload) => run(payload))
+  ipcMain.handle('builder:plan', (_event, source) => {
+    if (!source || !fs.existsSync(String(source))) return { ok: false, error: 'Pick a source first.' }
+    try {
+      const plan = planLoader(String(source))
+      return {
+        ok: true,
+        discs: plan.discs.length,
+        platforms: [...new Set(plan.discs.map((disc) => disc.key))],
+        unknown: plan.unknown,
+        tooLong: plan.tooLong,
+      }
+    } catch (error) {
+      return { ok: false, error: String(error.message || error) }
+    }
+  })
   ipcMain.handle('builder:open-folder', (_event, folder) => {
     if (folder && fs.existsSync(folder)) shell.openPath(folder)
     return { ok: true }

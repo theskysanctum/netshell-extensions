@@ -13,7 +13,10 @@ const status = document.getElementById('status')
 const log = document.getElementById('log')
 
 let jobs = []
+let toolState = {}
 let running = false
+
+const LOADER_HINT = 'Pick a folder of platform folders: megadrive, snes, psx and so on, with the games inside.'
 
 function say(text, kind = '') {
   status.textContent = text
@@ -25,8 +28,10 @@ function currentJob() {
   return jobs.find((job) => job.id === jobSelect.value)
 }
 
-function describeTools(found) {
-  const missing = Object.entries(found).filter(([, value]) => !value).map(([name]) => name)
+function describeTools() {
+  const job = currentJob()
+  if (job && job.id === 'loader-folder') return 'This job needs no tool.'
+  const missing = Object.entries(toolState).filter(([, value]) => !value).map(([name]) => name)
   if (missing.length === 0) return 'xorriso, extract-xiso and chdman are ready.'
   return `Missing: ${missing.join(', ')}. Put each one in the extension's tools folder, or on the PATH.`
 }
@@ -36,9 +41,30 @@ function append(text) {
   log.scrollTop = log.scrollHeight
 }
 
+function showSourcePlan() {
+  const job = currentJob()
+  if (!job || !job.id.startsWith('loader') || !sourceInput.value) return
+  window.netshellBuilder.plan(sourceInput.value).then((plan) => {
+    if (!plan.ok) {
+      say(plan.error || 'That folder could not be read.', 'bad')
+      return
+    }
+    if (plan.unknown.length) {
+      say(`Not a platform key: ${plan.unknown.join(', ')}.`, 'bad')
+      return
+    }
+    if (plan.discs === 0) {
+      say('That folder holds no game files inside a platform folder.', 'bad')
+      return
+    }
+    say(`${plan.discs} disc${plan.discs === 1 ? '' : 's'} on ${plan.platforms.length} platform${plan.platforms.length === 1 ? '' : 's'}: ${plan.platforms.join(', ')}.`)
+  })
+}
+
 async function start() {
   const state = await window.netshellBuilder.state()
   jobs = state.jobs
+  toolState = state.tools
   jobSelect.replaceChildren(
     ...jobs.map((job) => {
       const option = document.createElement('option')
@@ -47,7 +73,7 @@ async function start() {
       return option
     }),
   )
-  toolsLine.textContent = describeTools(state.tools)
+  toolsLine.textContent = describeTools()
   subtitle.textContent = 'Pick a job, a source and an output folder'
   outputInput.value = state.output || ''
   labelInput.value = state.label || ''
@@ -57,10 +83,10 @@ async function start() {
 
 jobSelect.addEventListener('change', () => {
   sourceInput.value = ''
+  say('')
+  toolsLine.textContent = describeTools()
   const job = currentJob()
-  if (!job) return
-  const ready = toolsLine.textContent.startsWith('xorriso')
-  if (!ready) toolsLine.textContent = describeTools({})
+  subtitle.textContent = job && job.id.startsWith('loader') ? LOADER_HINT : 'Pick a source and an output folder'
 })
 
 document.getElementById('pick-source').addEventListener('click', async () => {
@@ -68,6 +94,7 @@ document.getElementById('pick-source').addEventListener('click', async () => {
   if (result.ok) {
     sourceInput.value = result.path
     say('')
+    showSourcePlan()
   } else if (!result.cancelled) {
     say(result.error || 'That source could not be used.', 'bad')
   }
@@ -103,7 +130,9 @@ window.netshellBuilder.onRunning(() => {
 window.netshellBuilder.onDone((result) => {
   running = false
   runButton.disabled = false
-  if (result.ok) {
+  if (result.ok && result.folder) {
+    say(`Wrote ${result.discs} disc${result.discs === 1 ? '' : 's'} into ${result.result}.`, 'good')
+  } else if (result.ok) {
     const megabytes = (result.bytes / (1024 * 1024)).toFixed(1)
     say(`Made ${result.result} (${megabytes} MB).`, 'good')
   } else {
