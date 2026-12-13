@@ -1,0 +1,185 @@
+:root {
+  --bg: #06070a;
+  --panel: #11141a;
+  --panel-2: #171b23;
+  --line: #242a35;
+  --text: #e8ecf3;
+  --dim: #97a1b2;
+  --accent: #58d6c4;
+  --bad: #ff8f8f;
+  --good: #86e7a8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  padding: 22px 26px 26px;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 "Exo 2", "Segoe UI", system-ui, sans-serif;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+h1 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: 0.02em;
+}
+
+.sub {
+  margin: 2px 0 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+button {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--accent);
+  color: #06231f;
+  font: inherit;
+  font-weight: 600;
+  padding: 9px 16px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.ghost {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.discs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.collection {
+  margin: 10px 0 0;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.collection:first-child {
+  margin-top: 0;
+}
+
+.disc {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.disc-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.drive {
+  color: var(--dim);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.disc h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.meta {
+  margin: 0;
+  color: var(--dim);
+  font-size: 13px;
+}
+
+.problem {
+  margin: 2px 0 4px;
+  color: var(--bad);
+  font-size: 13px;
+}
+
+.empty {
+  color: var(--dim);
+  margin-top: 22px;
+}
+
+code {
+  background: var(--panel-2);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.status {
+  margin-top: 18px;
+  color: var(--dim);
+}
+
+.status.good {
+  color: var(--good);
+}
+
+.status.bad {
+  color: var(--bad);
+}

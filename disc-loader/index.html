@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+    />
+    <title>Disc Loader</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand">
+        <span class="mark">D</span>
+        <div>
+          <h1>Disc Loader</h1>
+          <p class="sub" id="subtitle">Looking at the drives —…</p>
+        </div>
+      </div>
+      <button class="ghost" id="refresh">Refresh</button>
+    </header>
+
+    <main>
+      <section id="discs" class="discs"></section>
+      <p class="empty" id="empty" hidden>
+        No disc found. Put a disc in a drive, or check its folder: it needs <code>root</code>,
+        <code>emu</code> and <code>rom</code> at the root.
+      </p>
+      <p class="status" id="status" hidden></p>
+    </main>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>

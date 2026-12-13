@@ -1,0 +1,7 @@
+{
+  "name": "Disc Loader",
+  "description": "Reads a disc in a drive and starts its ROM with the emulator its platform asks for",
+  "version": "0.1.0",
+  "kind": "app",
+  "glyph": "album"
+}
