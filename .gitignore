@@ -2,3 +2,7 @@ node_modules/
 *.log
 .DS_Store
 Thumbs.db
+
+# A tool an extension uses is downloaded, not committed.
+disc-builder/tools/*
+!disc-builder/tools/README.md

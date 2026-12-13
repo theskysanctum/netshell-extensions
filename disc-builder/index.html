@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'"
+    />
+    <title>Disc Builder</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand">
+        <span class="mark">B</span>
+        <div>
+          <h1>Disc Builder</h1>
+          <p class="sub" id="subtitle">Reading the tools —…</p>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="panel">
+        <div class="row">
+          <label for="job">Job</label>
+          <select id="job"></select>
+        </div>
+        <div class="row">
+          <label for="source">Source</label>
+          <input id="source" type="text" readonly placeholder="Choose a folder or a disc image" />
+          <button class="ghost" id="pick-source">Choose…</button>
+        </div>
+        <div class="row">
+          <label for="output">Output</label>
+          <input id="output" type="text" readonly placeholder="Choose a folder" />
+          <button class="ghost" id="pick-output">Choose…</button>
+        </div>
+        <div class="row">
+          <label for="label">Label</label>
+          <input id="label" type="text" placeholder="SONIC" maxlength="32" spellcheck="false" />
+          <button id="run">Build</button>
+        </div>
+      </section>
+
+      <p class="tools" id="tools"></p>
+      <p class="status" id="status" hidden></p>
+      <pre class="log" id="log" aria-live="polite"></pre>
+    </main>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>

@@ -1,0 +1,242 @@
+'use strict'
+
+// NetShell Disc Builder: makes a disc image that can be burnt or handed to an emulator, from a
+// folder or from another image. It is a thin front end for three command-line tools:
+//
+//   xorriso      a folder to an ISO9660 + Joliet image (PS2, Dreamcast data discs, plain data)
+//   extract-xiso a folder to an Xbox XISO
+//   chdman       an ISO, CUE/BIN or GDI to CHD, and a CHD back to an ISO or a CUE/BIN
+//
+// The tools are not shipped in this repository. Each one is looked for in <extension>/tools first,
+// then on the PATH; the window shows which are missing and the README says where each comes from.
+//
+// Nothing here downloads anything, and no job writes into its source folder: every result goes to
+// the output folder the user picked.
+
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron')
+const fs = require('node:fs')
+const path = require('node:path')
+const { spawn, spawnSync } = require('node:child_process')
+
+const TOOLS = ['xorriso', 'extract-xiso', 'chdman']
+
+const JOBS = {
+  iso: { label: 'Folder → ISO (xorriso)', kind: 'folder', tool: 'xorriso', output: 'iso' },
+  xiso: { label: 'Folder → Xbox ISO (extract-xiso)', kind: 'folder', tool: 'extract-xiso', output: 'iso' },
+  chd: { label: 'Disc image → CHD (chdman)', kind: 'file', tool: 'chdman', output: 'chd' },
+  'chd-to-iso': { label: 'DVD CHD → ISO (chdman)', kind: 'file', tool: 'chdman', output: 'iso' },
+  'chd-to-cue': { label: 'CD CHD → CUE/BIN (chdman)', kind: 'file', tool: 'chdman', output: 'cue' },
+}
+
+let mainWindow = null
+let child = null
+
+function settingsFile() {
+  return path.join(app.getPath('userData'), 'settings.json')
+}
+
+function readSettings() {
+  try {
+    return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) || {}
+  } catch {
+    return {}
+  }
+}
+
+function saveSettings(next) {
+  fs.mkdirSync(path.dirname(settingsFile()), { recursive: true })
+  fs.writeFileSync(settingsFile(), JSON.stringify(next, null, 2))
+}
+
+/** The full path of a tool: the extension's own tools folder first, then the PATH. */
+function resolveTool(name) {
+  const local = [path.join(__dirname, 'tools', `${name}.exe`), path.join(__dirname, 'tools', name)]
+  for (const candidate of local) {
+    if (fs.existsSync(candidate)) return candidate
+  }
+  const found = spawnSync('where', [name], { encoding: 'utf8', windowsHide: true, timeout: 5000 })
+  if (found && found.status === 0) {
+    const first = String(found.stdout || '').split(/\r?\n/).map((line) => line.trim()).find(Boolean)
+    if (first) return first
+  }
+  return ''
+}
+
+function tools() {
+  const found = {}
+  for (const name of TOOLS) found[name] = resolveTool(name)
+  return found
+}
+
+function send(channel, payload) {
+  if (mainWindow) mainWindow.webContents.send(channel, payload)
+}
+
+/** A safe base name for the result: the source's own name, without its extension. */
+function baseName(source, kind) {
+  return kind === 'folder' ? path.basename(path.resolve(source)) : path.basename(source, path.extname(source))
+}
+
+function safeLabel(text) {
+  const cleaned = String(text || '').toUpperCase().replace(/[^A-Z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
+  return cleaned.slice(0, 32) || 'DISC'
+}
+
+/** The command line for a job, or an Error with a sentence the window can show. */
+function commandFor(job, source, outputDir, label) {
+  const spec = JOBS[job]
+  const tool = resolveTool(spec.tool)
+  if (!tool) {
+    throw new Error(`${spec.tool} is not here. Put it in the tools folder of this extension, or on the PATH.`)
+  }
+  if (!fs.existsSync(source)) throw new Error('That source is not there any more.')
+  const name = baseName(source, spec.kind)
+  const args = []
+  let result
+
+  if (job === 'iso') {
+    result = path.join(outputDir, `${name}.iso`)
+    args.push('-as', 'mkisofs', '-iso-level', '3', '-J', '-R', '-V', safeLabel(label || name), '-o', result, source)
+  } else if (job === 'xiso') {
+    result = path.join(outputDir, `${name}.iso`)
+    args.push('-c', source, result)
+  } else if (job === 'chd') {
+    result = path.join(outputDir, `${name}.chd`)
+    const extension = path.extname(source).toLowerCase()
+    // A CD image is a CUE or a GDI; everything else is treated as a DVD image (an ISO).
+    args.push(extension === '.cue' || extension === '.gdi' ? 'createcd' : 'createdvd', '-i', source, '-o', result)
+  } else if (job === 'chd-to-iso') {
+    result = path.join(outputDir, `${name}.iso`)
+    args.push('extractdvd', '-i', source, '-o', result)
+  } else if (job === 'chd-to-cue') {
+    result = path.join(outputDir, `${name}.cue`)
+    args.push('extractcd', '-i', source, '-o', result)
+  } else {
+    throw new Error('That job is not one this builder knows.')
+  }
+
+  return { tool, args, result }
+}
+
+function run(payload) {
+  if (child) return { ok: false, error: 'A build is already running. Wait for it to end.' }
+  const job = String((payload && payload.job) || '')
+  const source = String((payload && payload.source) || '')
+  const outputDir = path.resolve(String((payload && payload.output) || ''))
+  const label = String((payload && payload.label) || '')
+  if (!JOBS[job]) return { ok: false, error: 'Pick a job first.' }
+  if (!source) return { ok: false, error: 'Pick a source first.' }
+  if (!outputDir || !fs.existsSync(outputDir)) return { ok: false, error: 'Pick an output folder first.' }
+
+  let command
+  try {
+    command = commandFor(job, source, outputDir, label)
+  } catch (error) {
+    return { ok: false, error: String(error.message || error) }
+  }
+
+  const settings = readSettings()
+  saveSettings({ ...settings, lastOutput: outputDir, label })
+
+  send('builder:log', `> ${path.basename(command.tool)} ${command.args.map((arg) => (arg.includes(' ') ? `"${arg}"` : arg)).join(' ')}\n`)
+  send('builder:running', { job, result: command.result })
+
+  child = spawn(command.tool, command.args, { cwd: outputDir, windowsHide: true })
+  const forward = (chunk) => send('builder:log', String(chunk))
+  child.stdout.on('data', forward)
+  child.stderr.on('data', forward)
+  child.on('error', (error) => {
+    child = null
+    send('builder:done', { ok: false, error: String(error.message || error), result: command.result })
+  })
+  child.on('close', (code) => {
+    child = null
+    const made = fs.existsSync(command.result)
+    if (code === 0 && made) {
+      const bytes = fs.statSync(command.result).size
+      send('builder:done', { ok: true, result: command.result, bytes })
+    } else {
+      send('builder:done', {
+        ok: false,
+        error: code === 0 ? 'The tool finished but wrote no file.' : `The tool stopped with code ${code}.`,
+        result: command.result,
+      })
+    }
+  })
+  return { ok: true }
+}
+
+// --- The window -----------------------------------------------------------------------------------
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 880,
+    height: 660,
+    minWidth: 680,
+    minHeight: 520,
+    title: 'Disc Builder',
+    backgroundColor: '#06070a',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  })
+  mainWindow.loadFile(path.join(__dirname, 'index.html'))
+  mainWindow.once('ready-to-show', () => mainWindow.show())
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
+}
+
+app.whenReady().then(() => {
+  ipcMain.handle('builder:state', () => {
+    const settings = readSettings()
+    return {
+      jobs: Object.entries(JOBS).map(([id, spec]) => ({ id, label: spec.label, kind: spec.kind, tool: spec.tool })),
+      tools: tools(),
+      output: settings.lastOutput || '',
+      label: settings.label || '',
+      running: Boolean(child),
+    }
+  })
+
+  ipcMain.handle('builder:pick-source', async (_event, job) => {
+    const spec = JOBS[job]
+    if (!spec) return { ok: false, error: 'Pick a job first.' }
+    const result = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: spec.kind === 'folder' ? 'Choose the folder to build' : 'Choose the disc image',
+      properties: spec.kind === 'folder' ? ['openDirectory'] : ['openFile'],
+    })
+    if (result.canceled || result.filePaths.length === 0) return { ok: false, cancelled: true }
+    return { ok: true, path: path.resolve(result.filePaths[0]) }
+  })
+
+  ipcMain.handle('builder:pick-output', async () => {
+    const settings = readSettings()
+    const result = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: 'Choose the output folder',
+      buttonLabel: 'Use this folder',
+      defaultPath: settings.lastOutput || app.getPath('documents'),
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    if (result.canceled || result.filePaths.length === 0) return { ok: false, cancelled: true }
+    const folder = path.resolve(result.filePaths[0])
+    saveSettings({ ...settings, lastOutput: folder })
+    return { ok: true, path: folder }
+  })
+
+  ipcMain.handle('builder:run', (_event, payload) => run(payload))
+  ipcMain.handle('builder:open-folder', (_event, folder) => {
+    if (folder && fs.existsSync(folder)) shell.openPath(folder)
+    return { ok: true }
+  })
+
+  createWindow()
+  app.on('activate', () => {
+    if (!mainWindow) createWindow()
+  })
+})
+
+app.on('window-all-closed', () => app.quit())

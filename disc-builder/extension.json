@@ -1,0 +1,7 @@
+{
+  "name": "Disc Builder",
+  "description": "Turns a folder or a disc image into an ISO, an Xbox ISO or a CHD with xorriso, extract-xiso and chdman",
+  "version": "0.1.0",
+  "kind": "app",
+  "glyph": "build"
+}
