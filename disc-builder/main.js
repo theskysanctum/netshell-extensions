@@ -54,9 +54,18 @@ function saveSettings(next) {
   fs.writeFileSync(settingsFile(), JSON.stringify(next, null, 2))
 }
 
-/** The full path of a tool: the extension's own tools folder first, then the PATH. */
+/**
+ * The full path of a tool: the extension's own tools folder first, then the PATH.
+ * A Cygwin or MSYS build of xorriso comes with its own small tree, so the usual
+ * `usr/bin` place inside `tools/msys64` is looked in too.
+ */
 function resolveTool(name) {
-  const local = [path.join(__dirname, 'tools', `${name}.exe`), path.join(__dirname, 'tools', name)]
+  const local = [
+    path.join(__dirname, 'tools', `${name}.exe`),
+    path.join(__dirname, 'tools', name),
+    path.join(__dirname, 'tools', 'msys64', 'usr', 'bin', `${name}.exe`),
+    path.join(__dirname, 'tools', 'cygwin64', 'bin', `${name}.exe`),
+  ]
   for (const candidate of local) {
     if (fs.existsSync(candidate)) return candidate
   }
@@ -72,6 +81,27 @@ function tools() {
   const found = {}
   for (const name of TOOLS) found[name] = resolveTool(name)
   return found
+}
+
+/**
+ * Some Windows builds of xorriso are Cygwin or MSYS programs, and they want their own
+ * form of path: /c/tmp/x for MSYS, /cygdrive/c/tmp/x for Cygwin. The DLL beside the tool
+ * tells which one it is. Any other tool keeps the path as Windows gives it.
+ */
+function pathStyle(tool) {
+  const folder = path.dirname(tool)
+  if (fs.existsSync(path.join(folder, 'msys-2.0.dll'))) return 'msys'
+  if (fs.existsSync(path.join(folder, 'cygwin1.dll'))) return 'cygwin'
+  return ''
+}
+
+function toolPath(tool, target) {
+  const style = pathStyle(tool)
+  if (!style) return target
+  const absolute = path.resolve(target)
+  const drive = absolute.slice(0, 1).toLowerCase()
+  const rest = absolute.slice(2).replace(/\\/g, '/')
+  return style === 'msys' ? `/${drive}${rest}` : `/cygdrive/${drive}${rest}`
 }
 
 function send(channel, payload) {
@@ -163,26 +193,27 @@ function commandFor(job, source, outputDir, label) {
   }
   if (!fs.existsSync(source)) throw new Error('That source is not there any more.')
   const name = baseName(source, spec.kind)
+  const asToolPath = (target) => toolPath(tool, target)
   const args = []
   let result
 
   if (job === 'iso') {
     result = path.join(outputDir, `${name}.iso`)
-    args.push('-as', 'mkisofs', '-iso-level', '3', '-J', '-R', '-V', safeLabel(label || name), '-o', result, source)
+    args.push('-as', 'mkisofs', '-iso-level', '3', '-J', '-R', '-V', safeLabel(label || name), '-o', asToolPath(result), asToolPath(source))
   } else if (job === 'xiso') {
     result = path.join(outputDir, `${name}.iso`)
-    args.push('-c', source, result)
+    args.push('-c', asToolPath(source), asToolPath(result))
   } else if (job === 'chd') {
     result = path.join(outputDir, `${name}.chd`)
     const extension = path.extname(source).toLowerCase()
     // A CD image is a CUE or a GDI; everything else is treated as a DVD image (an ISO).
-    args.push(extension === '.cue' || extension === '.gdi' ? 'createcd' : 'createdvd', '-i', source, '-o', result)
+    args.push(extension === '.cue' || extension === '.gdi' ? 'createcd' : 'createdvd', '-i', asToolPath(source), '-o', asToolPath(result))
   } else if (job === 'chd-to-iso') {
     result = path.join(outputDir, `${name}.iso`)
-    args.push('extractdvd', '-i', source, '-o', result)
+    args.push('extractdvd', '-i', asToolPath(source), '-o', asToolPath(result))
   } else if (job === 'chd-to-cue') {
     result = path.join(outputDir, `${name}.cue`)
-    args.push('extractcd', '-i', source, '-o', result)
+    args.push('extractcd', '-i', asToolPath(source), '-o', asToolPath(result))
   } else {
     throw new Error('That job is not one this builder knows.')
   }
@@ -248,7 +279,9 @@ function run(payload) {
       fs.rmSync(staging, { recursive: true, force: true })
       return { ok: false, error: `The disc tree could not be written: ${String(error.message || error)}` }
     }
-    command.args = command.args.map((arg) => (arg === source ? staging : arg))
+    const from = toolPath(command.tool, source)
+    const to = toolPath(command.tool, staging)
+    command.args = command.args.map((arg) => (arg === from ? to : arg))
   } else {
     try {
       command = commandFor(job, source, outputDir, label)

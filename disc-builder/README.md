@@ -58,12 +58,31 @@ Each tool is looked for in this extension's `tools` folder first, then on the PA
 
 | Tool | What it makes | Where it comes from |
 | --- | --- | --- |
-| `xorriso` | An ISO9660 + Joliet image from a folder | GNU xorriso; on Windows, an MSYS2 install (`pacman -S xorriso`) or a Windows build from the xorriso project |
+| `xorriso` | An ISO9660 + Joliet image from a folder | GNU xorriso. On Windows the MSYS2 build from [dEajL3kA/xorriso-win32](https://github.com/dEajL3kA/xorriso-win32/releases) works; see below for where to put it |
 | `extract-xiso` | An Xbox XISO from a folder | [XboxDev/extract-xiso releases](https://github.com/XboxDev/extract-xiso/releases), the Win64 build |
 | `chdman` | A CHD from an ISO or a CUE/BIN, and back again | MAME's release package, beside `mame.exe` |
 
 The window says which of the three it cannot find. Nothing is downloaded here, and nothing is
 written outside the output folder you pick. The loader-disc folder job needs no tool at all.
+
+### A Cygwin or MSYS build of xorriso
+
+The builds that come with `msys-2.0.dll` or `cygwin1.dll` need their own small tree: the DLLs
+find their `/c` or `/cygdrive` mount from the folder two levels above `usr/bin`, and that folder
+needs an `etc/fstab`. Put the whole thing in the extension's tools folder like this:
+
+```
+tools/msys64/usr/bin/xorriso.exe
+ tools/msys64/usr/bin/msys-2.0.dll   (and the other DLLs from the package)
+tools/msys64/etc/fstab              ->  none / cygdrive binary,posix=0,noacl,user 0 0
+```
+
+A Cygwin build goes in `tools/cygwin64/bin/xorriso.exe` in the same way. The extension looks in
+these places as well as `tools/xorriso.exe` and the PATH, and it gives such a tool its own form
+of path (`/c/...` for MSYS, `/cygdrive/c/...` for Cygwin), so you can keep typing Windows paths.
+
+A plain native Windows build that sits alone in `tools/` needs none of this. Do not use the
+rhaslund build: it stops with a heap error when the image asks for Joliet names.
 
 ## Run it
 
