@@ -32,6 +32,7 @@ const JOBS = {
   chd: { label: 'Disc image → CHD (chdman)', kind: 'file', tool: 'chdman', output: 'chd' },
   'chd-to-iso': { label: 'DVD CHD → ISO (chdman)', kind: 'file', tool: 'chdman', output: 'iso' },
   'chd-to-cue': { label: 'CD CHD → CUE/BIN (chdman)', kind: 'file', tool: 'chdman', output: 'cue' },
+  rvz: { label: 'GameCube/Wii image → RVZ (DolphinTool)', kind: 'file', tool: 'DolphinTool', output: 'rvz' },
 }
 
 let mainWindow = null
@@ -75,6 +76,17 @@ function resolveTool(name) {
     if (first) return first
   }
   return ''
+}
+
+/**
+ * DolphinTool comes with Dolphin, not on its own, so it is looked for in the tools folder, on the
+ * PATH, and then at the path the user picked in the window.
+ */
+function resolveDolphinTool() {
+  const found = resolveTool('DolphinTool')
+  if (found) return found
+  const saved = String(readSettings().dolphinTool || '')
+  return saved && fs.existsSync(saved) ? saved : ''
 }
 
 function tools() {
@@ -325,9 +337,13 @@ function writeLoaderTree(plan, target) {
 /** The command line for a job, or an Error with a sentence the window can show. */
 function commandFor(job, source, outputDir, label) {
   const spec = JOBS[job]
-  const tool = resolveTool(spec.tool)
+  const tool = spec.tool === 'DolphinTool' ? resolveDolphinTool() : resolveTool(spec.tool)
   if (!tool) {
-    throw new Error(`${spec.tool} is not here. Put it in the tools folder of this extension, or on the PATH.`)
+    throw new Error(
+      spec.tool === 'DolphinTool'
+        ? 'DolphinTool is not here. Choose DolphinTool.exe from your Dolphin folder, or put it in the tools folder.'
+        : `${spec.tool} is not here. Put it in the tools folder of this extension, or on the PATH.`,
+    )
   }
   if (!fs.existsSync(source)) throw new Error('That source is not there any more.')
   const name = baseName(source, spec.kind)
@@ -352,6 +368,10 @@ function commandFor(job, source, outputDir, label) {
   } else if (job === 'chd-to-cue') {
     result = path.join(outputDir, `${name}.cue`)
     args.push('extractcd', '-i', asToolPath(source), '-o', asToolPath(result))
+  } else if (job === 'rvz') {
+    // The block size, compression and level are the ones Dolphin suggests for RVZ.
+    result = path.join(outputDir, `${name}.rvz`)
+    args.push('convert', '-i', asToolPath(source), '-o', asToolPath(result), '-f', 'rvz', '-c', 'zstd', '-l', '5', '-b', '131072')
   } else {
     throw new Error('That job is not one this builder knows.')
   }
@@ -491,6 +511,7 @@ app.whenReady().then(() => {
     return {
       jobs: Object.entries(JOBS).map(([id, spec]) => ({ id, label: spec.label, kind: spec.kind, tool: spec.tool })),
       tools: tools(),
+      dolphinTool: resolveDolphinTool(),
       output: settings.lastOutput || '',
       label: settings.label || '',
       running: Boolean(child),
@@ -524,6 +545,21 @@ app.whenReady().then(() => {
 
   ipcMain.handle('builder:run', (_event, payload) => run(payload))
   ipcMain.handle('builder:download', () => downloadTools())
+  ipcMain.handle('builder:pick-dolphin', async () => {
+    const result = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: 'Choose DolphinTool.exe from your Dolphin folder',
+      properties: ['openFile'],
+      filters: [{ name: 'DolphinTool', extensions: ['exe'] }],
+    })
+    if (result.canceled || result.filePaths.length === 0) return { ok: false, cancelled: true }
+    const chosen = path.resolve(result.filePaths[0])
+    if (path.basename(chosen).toLowerCase() !== 'dolphintool.exe') {
+      return { ok: false, error: 'That is not DolphinTool.exe. It sits beside Dolphin.exe in the Dolphin folder.' }
+    }
+    const settings = readSettings()
+    saveSettings({ ...settings, dolphinTool: chosen })
+    return { ok: true, path: resolveDolphinTool() }
+  })
   ipcMain.handle('builder:plan', (_event, source) => {
     if (!source || !fs.existsSync(String(source))) return { ok: false, error: 'Pick a source first.' }
     try {

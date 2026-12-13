@@ -9,6 +9,9 @@ const labelInput = document.getElementById('label')
 const runButton = document.getElementById('run')
 const toolsLine = document.getElementById('tools')
 const getToolsButton = document.getElementById('get-tools')
+const dolphinRow = document.getElementById('dolphin-row')
+const dolphinInput = document.getElementById('dolphin')
+const pickDolphinButton = document.getElementById('pick-dolphin')
 const subtitle = document.getElementById('subtitle')
 const status = document.getElementById('status')
 const log = document.getElementById('log')
@@ -19,6 +22,7 @@ let running = false
 let getting = false
 
 const LOADER_HINT = 'Pick a folder of platform folders: megadrive, snes, psx and so on, with the games inside.'
+const RVZ_HINT = 'Pick a GameCube or Wii disc image. If DolphinTool is not found, choose DolphinTool.exe above.'
 
 function say(text, kind = '') {
   status.textContent = text
@@ -90,6 +94,7 @@ async function start() {
   subtitle.textContent = 'Pick a job, a source and an output folder'
   outputInput.value = state.output || ''
   labelInput.value = state.label || ''
+  dolphinInput.value = state.dolphinTool || ''
   running = state.running
   runButton.disabled = running
 }
@@ -99,7 +104,20 @@ jobSelect.addEventListener('change', () => {
   say('')
   toolsLine.textContent = describeTools()
   const job = currentJob()
-  subtitle.textContent = job && job.id.startsWith('loader') ? LOADER_HINT : 'Pick a source and an output folder'
+  dolphinRow.hidden = !(job && job.id === 'rvz')
+  if (job && job.id.startsWith('loader')) subtitle.textContent = LOADER_HINT
+  else if (job && job.id === 'rvz') subtitle.textContent = RVZ_HINT
+  else subtitle.textContent = 'Pick a source and an output folder'
+})
+
+pickDolphinButton.addEventListener('click', async () => {
+  const result = await window.netshellBuilder.pickDolphin()
+  if (result.ok) {
+    dolphinInput.value = result.path
+    say('DolphinTool is ready.', 'good')
+  } else if (!result.cancelled) {
+    say(result.error || 'That file could not be used.', 'bad')
+  }
 })
 
 document.getElementById('pick-source').addEventListener('click', async () => {
@@ -174,8 +192,8 @@ window.netshellBuilder.onDone((result) => {
   if (result.ok && result.folder) {
     say(`Wrote ${result.discs} disc${result.discs === 1 ? '' : 's'} into ${result.result}.`, 'good')
   } else if (result.ok) {
-    const megabytes = (result.bytes / (1024 * 1024)).toFixed(1)
-    say(`Made ${result.result} (${megabytes} MB).`, 'good')
+    const size = result.bytes < 1024 * 1024 ? `${Math.max(1, Math.round(result.bytes / 1024))} KB` : `${(result.bytes / (1024 * 1024)).toFixed(1)} MB`
+    say(`Made ${result.result} (${size}).`, 'good')
   } else {
     say(result.error || 'The build failed.', 'bad')
   }
