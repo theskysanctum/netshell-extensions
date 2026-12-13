@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('netshellBuilder', {
   pickOutput: () => ipcRenderer.invoke('builder:pick-output'),
   run: (payload) => ipcRenderer.invoke('builder:run', payload),
   plan: (source) => ipcRenderer.invoke('builder:plan', source),
+  download: () => ipcRenderer.invoke('builder:download'),
+  onTools: (handler) => ipcRenderer.on('builder:tools', (_event, value) => handler(value)),
   openFolder: (folder) => ipcRenderer.invoke('builder:open-folder', folder),
   onLog: (handler) => ipcRenderer.on('builder:log', (_event, text) => handler(text)),
   onRunning: (handler) => ipcRenderer.on('builder:running', (_event, payload) => handler(payload)),

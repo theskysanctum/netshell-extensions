@@ -8,6 +8,7 @@ const outputInput = document.getElementById('output')
 const labelInput = document.getElementById('label')
 const runButton = document.getElementById('run')
 const toolsLine = document.getElementById('tools')
+const getToolsButton = document.getElementById('get-tools')
 const subtitle = document.getElementById('subtitle')
 const status = document.getElementById('status')
 const log = document.getElementById('log')
@@ -15,6 +16,7 @@ const log = document.getElementById('log')
 let jobs = []
 let toolState = {}
 let running = false
+let getting = false
 
 const LOADER_HINT = 'Pick a folder of platform folders: megadrive, snes, psx and so on, with the games inside.'
 
@@ -28,12 +30,23 @@ function currentJob() {
   return jobs.find((job) => job.id === jobSelect.value)
 }
 
+function missingTools() {
+  return Object.entries(toolState).filter(([, value]) => !value).map(([name]) => name)
+}
+
 function describeTools() {
   const job = currentJob()
-  if (job && job.id === 'loader-folder') return 'This job needs no tool.'
-  const missing = Object.entries(toolState).filter(([, value]) => !value).map(([name]) => name)
+  const missing = missingTools()
+  if (missing.length === 0) {
+    getToolsButton.disabled = true
+    getToolsButton.textContent = 'All tools ready'
+  } else {
+    getToolsButton.disabled = getting || running
+    getToolsButton.textContent = getting ? 'Getting…' : 'Get tools'
+  }
+  if (job && job.id === 'loader-folder' && missing.length) return 'This job needs no tool.'
   if (missing.length === 0) return 'xorriso, extract-xiso and chdman are ready.'
-  return `Missing: ${missing.join(', ')}. Put each one in the extension's tools folder, or on the PATH.`
+  return `Missing: ${missing.join(', ')}. Press Get tools, or put each one in the extension's tools folder or on the PATH.`
 }
 
 function append(text) {
@@ -117,6 +130,34 @@ runButton.addEventListener('click', async () => {
     label: labelInput.value,
   })
   if (!result.ok) say(result.error || 'That build could not start.', 'bad')
+})
+
+getToolsButton.addEventListener('click', async () => {
+  if (getting || running) return
+  getting = true
+  log.textContent = ''
+  say('Getting the tools…')
+  toolsLine.textContent = describeTools()
+  try {
+    const result = await window.netshellBuilder.download()
+    toolState = result.tools || toolState
+    if (result.ok) {
+      const names = (result.got || []).join(' and ')
+      say(names ? `Got ${names}.` : 'All the tools were already here.', 'good')
+    } else {
+      say(result.error || 'A tool could not be fetched.', 'bad')
+    }
+  } catch (error) {
+    say(String(error.message || error), 'bad')
+  } finally {
+    getting = false
+    toolsLine.textContent = describeTools()
+  }
+})
+
+window.netshellBuilder.onTools((value) => {
+  toolState = value
+  toolsLine.textContent = describeTools()
 })
 
 window.netshellBuilder.onLog((text) => append(text))

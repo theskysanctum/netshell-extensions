@@ -83,6 +83,144 @@ function tools() {
   return found
 }
 
+// --- Getting the tools --------------------------------------------------------------------------
+
+// Each tool comes from its own project page, and the newest release is used.
+const TOOL_SOURCES = {
+  xorriso: { repo: 'dEajL3kA/xorriso-win32', asset: /\.zip$/i, form: 'msys' },
+  // The release zip, not the debug one beside it.
+  'extract-xiso': { repo: 'XboxDev/extract-xiso', asset: /win64_release\.zip$/i, form: 'exe' },
+  chdman: { repo: 'mamedev/mame', asset: /b_x64\.exe$/i, form: 'mame' },
+}
+
+function toolsDir() {
+  return path.join(__dirname, 'tools')
+}
+
+function sizeText(bytes) {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+async function downloadFile(url, target) {
+  const response = await fetch(url, { headers: { 'User-Agent': 'NetShell-Disc-Builder' } })
+  if (!response.ok) throw new Error(`The download answered ${response.status}.`)
+  const bytes = Buffer.from(await response.arrayBuffer())
+  fs.mkdirSync(path.dirname(target), { recursive: true })
+  fs.writeFileSync(target, bytes)
+  return bytes.length
+}
+
+function runAndWait(file, args) {
+  return new Promise((resolve, reject) => {
+    const spawnChild = spawn(file, args, { windowsHide: true })
+    let output = ''
+    spawnChild.stdout.on('data', (chunk) => { output += String(chunk) })
+    spawnChild.stderr.on('data', (chunk) => { output += String(chunk) })
+    spawnChild.on('error', reject)
+    spawnChild.on('close', (code) =>
+      code === 0 ? resolve(output) : reject(new Error(`${path.basename(file)} stopped with code ${code}. ${output.slice(-300)}`)),
+    )
+  })
+}
+
+/** A zip is unpacked with PowerShell's own Expand-Archive; a MAME installer unpacks itself. */
+async function releaseAsset(repo, pattern) {
+  const response = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+    headers: { 'User-Agent': 'NetShell-Disc-Builder', Accept: 'application/vnd.github+json' },
+  })
+  if (!response.ok) throw new Error(`The release page answered ${response.status}.`)
+  const release = await response.json()
+  const asset = (release.assets || []).find((item) => pattern.test(item.name))
+  if (!asset) throw new Error(`No download named like ${pattern} in ${repo}'s newest release.`)
+  return { name: asset.name, url: asset.browser_download_url, size: asset.size }
+}
+
+function findFile(folder, name) {
+  const entries = fs.readdirSync(folder, { withFileTypes: true })
+  for (const entry of entries) {
+    const full = path.join(folder, entry.name)
+    if (entry.isDirectory()) {
+      const inside = findFile(full, name)
+      if (inside) return inside
+    } else if (entry.name.toLowerCase() === name.toLowerCase()) {
+      return full
+    }
+  }
+  return ''
+}
+
+async function installTool(name, log) {
+  const source = TOOL_SOURCES[name]
+  if (!source) throw new Error(`${name} has no download here.`)
+  const asset = await releaseAsset(source.repo, source.asset)
+  log(`Getting ${asset.name} (${sizeText(asset.size)}) from ${source.repo}.\n`)
+
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), `netshell-get-${name.replace(/[^a-z0-9]/gi, '')}-`))
+  try {
+    const file = path.join(work, asset.name)
+    const bytes = await downloadFile(asset.url, file)
+    log(`Downloaded ${sizeText(bytes)}.\n`)
+
+    if (source.form === 'mame') {
+      const out = path.join(work, 'mame')
+      fs.mkdirSync(out, { recursive: true })
+      await runAndWait(file, ['-y', `-o${out}`])
+      const found = findFile(out, `${name}.exe`)
+      if (!found) throw new Error('chdman.exe was not in the MAME archive.')
+      fs.copyFileSync(found, path.join(toolsDir(), `${name}.exe`))
+      return
+    }
+
+    const out = path.join(work, 'unpacked')
+    fs.mkdirSync(out, { recursive: true })
+    await runAndWait('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `Expand-Archive -LiteralPath '${file}' -DestinationPath '${out}' -Force`,
+    ])
+
+    if (source.form === 'exe') {
+      const found = findFile(out, `${name}.exe`)
+      if (!found) throw new Error(`${name}.exe was not in the zip.`)
+      fs.copyFileSync(found, path.join(toolsDir(), `${name}.exe`))
+      return
+    }
+
+    // An MSYS build needs its DLLs and an etc/fstab two folders above usr/bin.
+    const target = path.join(toolsDir(), 'msys64')
+    fs.mkdirSync(path.join(target, 'usr', 'bin'), { recursive: true })
+    fs.mkdirSync(path.join(target, 'etc'), { recursive: true })
+    for (const entry of fs.readdirSync(out)) {
+      if (/\.(exe|dll)$/i.test(entry)) fs.copyFileSync(path.join(out, entry), path.join(target, 'usr', 'bin', entry))
+    }
+    fs.writeFileSync(path.join(target, 'etc', 'fstab'), 'none / cygdrive binary,posix=0,noacl,user 0 0\n')
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true })
+  }
+}
+
+async function downloadTools() {
+  const missing = TOOLS.filter((name) => !resolveTool(name))
+  if (missing.length === 0) return { ok: true, got: [], tools: tools() }
+  const got = []
+  const failed = []
+  for (const name of missing) {
+    try {
+      await installTool(name, (text) => send('builder:log', text))
+      if (!resolveTool(name)) throw new Error('It was unpacked, but it is not in the tools folder.')
+      got.push(name)
+      send('builder:log', `${name} is ready.\n`)
+    } catch (error) {
+      failed.push(`${name}: ${String(error.message || error)}`)
+      send('builder:log', `${name} failed: ${String(error.message || error)}\n`)
+    }
+  }
+  send('builder:tools', tools())
+  if (failed.length) return { ok: false, error: failed.join(' '), got, tools: tools() }
+  return { ok: true, got, tools: tools() }
+}
+
 /**
  * Some Windows builds of xorriso are Cygwin or MSYS programs, and they want their own
  * form of path: /c/tmp/x for MSYS, /cygdrive/c/tmp/x for Cygwin. The DLL beside the tool
@@ -385,6 +523,7 @@ app.whenReady().then(() => {
   })
 
   ipcMain.handle('builder:run', (_event, payload) => run(payload))
+  ipcMain.handle('builder:download', () => downloadTools())
   ipcMain.handle('builder:plan', (_event, source) => {
     if (!source || !fs.existsSync(String(source))) return { ok: false, error: 'Pick a source first.' }
     try {

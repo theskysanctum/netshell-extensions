@@ -62,8 +62,12 @@ Each tool is looked for in this extension's `tools` folder first, then on the PA
 | `extract-xiso` | An Xbox XISO from a folder | [XboxDev/extract-xiso releases](https://github.com/XboxDev/extract-xiso/releases), the Win64 build |
 | `chdman` | A CHD from an ISO or a CUE/BIN, and back again | MAME's release package, beside `mame.exe` |
 
-The window says which of the three it cannot find. Nothing is downloaded here, and nothing is
-written outside the output folder you pick. The loader-disc folder job needs no tool at all.
+The window says which of the three it cannot find. **Get tools** fetches the ones that are missing
+from their own newest release: the MSYS2 xorriso zip, the release zip of extract-xiso, and MAME's
+Windows package, from which only `chdman.exe` is kept. Each goes into this extension's `tools`
+folder, and the progress shows in the log. The chdman download is about 84 MB. Nothing is written
+outside the tools folder and the output folder you pick. The loader-disc folder job needs no tool
+at all.
 
 ### A Cygwin or MSYS build of xorriso
 
