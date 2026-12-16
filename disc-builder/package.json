@@ -1,8 +1,8 @@
 {
-  "name": "netshell-disc-builder",
+  "name": "netstar-disc-builder",
   "version": "0.1.0",
   "private": true,
-  "description": "NetShell Disc Builder: turns a folder or a disc image into an ISO, an Xbox ISO or a CHD",
+  "description": "NetStar Disc Builder: turns a folder or a disc image into an ISO, an Xbox ISO or a CHD",
   "main": "main.js",
   "scripts": {
     "start": "electron ."

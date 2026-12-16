@@ -1,4 +1,4 @@
-# NetShell Disc Builder
+# NetStar Disc Builder
 
 Makes the discs the **Disc Loader** reads, and a few other disc images for burning or for an
 emulator. It is a front end for three command-line tools, and it does not ship any of them.
@@ -8,7 +8,7 @@ emulator. It is a front end for three command-line tools, and it does not ship a
 The main job turns a folder of games into a disc in the loader's own shape: one folder per platform
 key, and inside it one folder per game with `root`, `emu`, `rom` and the ROM itself.
 
-Put the games in a folder by platform key, using the same keys as NetShell's ROM folders:
+Put the games in a folder by platform key, using the same keys as NetStar Shell's ROM folders:
 
 ```
 MyDisc/
@@ -98,7 +98,7 @@ rhaslund build: it stops with a heap error when the image asks for Joliet names.
 
 ## Run it
 
-The window opens from the **Disc Builder** tile on NetShell's Extensions tab, or alone with `npm
+The window opens from the **Disc Builder** tile on NetStar Shell's Extensions tab, or alone with `npm
 start` in this folder.
 
 A build prints the tool's own words in the log, and the result line names the file and its size.

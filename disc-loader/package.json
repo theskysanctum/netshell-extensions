@@ -1,8 +1,8 @@
 {
-  "name": "netshell-disc",
+  "name": "netstar-disc",
   "version": "0.1.0",
   "private": true,
-  "description": "NetShell Disc Loader: reads a disc in a drive and starts its ROM with the emulator its platform asks for",
+  "description": "NetStar Disc Loader: reads a disc in a drive and starts its ROM with the emulator its platform asks for",
   "main": "main.js",
   "scripts": {
     "start": "electron ."

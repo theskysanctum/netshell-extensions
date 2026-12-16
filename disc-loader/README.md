@@ -1,4 +1,4 @@
-# NetShell Disc Loader
+# NetStar Disc Loader
 
 Reads the disc in a drive and starts its ROM with the emulator that the disc's platform asks for.
 
@@ -9,7 +9,7 @@ A drive counts as a disc when its root holds three files:
 | File | Holds |
 | --- | --- |
 | `root` | Nothing is read. Its presence marks the drive as a disc this loader owns. |
-| `emu` | One platform key, in NetShell's ROM folder scheme: `psx`, `saturn`, `gamecube`, `dreamcast`, `ps2`, `mega-cd`… |
+| `emu` | One platform key, in NetStar Shell's ROM folder scheme: `psx`, `saturn`, `gamecube`, `dreamcast`, `ps2`, `mega-cd`… |
 | `rom` | One line: the ROM file, relative to the disc root. |
 
 ```
@@ -41,16 +41,16 @@ each. The scan stops four folders down and after 2,000 folders, so a large drive
 A platform key that the platform table does not know, a missing file, a missing emulator or a ROM
 that is not on the disc is said on the disc's own card; that disc does not start.
 
-The key picks the emulator through `netshell-core`: the emulator it maps the platform to, or
+The key picks the emulator through `netstar-core`: the emulator it maps the platform to, or
 RetroArch with the platform's core. What is installed is read from disk, so an emulator that was not
-there at the last scan is found on the next one. NetShell's own emulators folder is searched too:
-`emulatorsRoot` in `%APPDATA%\netshell\gaming.json`, one level into it, the same place Settings →
-Advanced names and NetShell Store installs into. An emulator picked by hand for a platform in
-NetShell's registry (`%APPDATA%\NetShell ROMs\emulators.json`) wins, as it does in the launcher.
+there at the last scan is found on the next one. NetStar Shell's own emulators folder is searched too:
+`emulatorsRoot` in `%APPDATA%\netstar-shell\gaming.json`, one level into it, the same place Settings →
+Advanced names and NetStar Store installs into. An emulator picked by hand for a platform in
+NetStar Shell's registry (`%APPDATA%\NetStar ROMs\emulators.json`) wins, as it does in the launcher.
 
 ## Run it
 
-The window opens from the **Disc Loader** tile on NetShell's Extensions tab, or alone with
+The window opens from the **Disc Loader** tile on NetStar Shell's Extensions tab, or alone with
 `npm start` in this folder.
 
 ## When the drives are read
@@ -63,11 +63,11 @@ timer.
 
 ## Tests
 
-`NETSHELL_DISC_ROOT` points the scan at one folder instead of the drives, which is how the format is
+`NETSTAR_DISC_ROOT` points the scan at one folder instead of the drives, which is how the format is
 tried without a disc:
 
 ```bash
-NETSHELL_DISC_ROOT=C:/tmp/disc npm start
+NETSTAR_DISC_ROOT=C:/tmp/disc npm start
 ```
 
 It is a test seam, not a setting: the window shows `Folder` in place of a drive letter.

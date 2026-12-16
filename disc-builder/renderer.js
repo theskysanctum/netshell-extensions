@@ -61,7 +61,7 @@ function append(text) {
 function showSourcePlan() {
   const job = currentJob()
   if (!job || !job.id.startsWith('loader') || !sourceInput.value) return
-  window.netshellBuilder.plan(sourceInput.value).then((plan) => {
+  window.netstarBuilder.plan(sourceInput.value).then((plan) => {
     if (!plan.ok) {
       say(plan.error || 'That folder could not be read.', 'bad')
       return
@@ -79,7 +79,7 @@ function showSourcePlan() {
 }
 
 async function start() {
-  const state = await window.netshellBuilder.state()
+  const state = await window.netstarBuilder.state()
   jobs = state.jobs
   toolState = state.tools
   jobSelect.replaceChildren(
@@ -111,7 +111,7 @@ jobSelect.addEventListener('change', () => {
 })
 
 pickDolphinButton.addEventListener('click', async () => {
-  const result = await window.netshellBuilder.pickDolphin()
+  const result = await window.netstarBuilder.pickDolphin()
   if (result.ok) {
     dolphinInput.value = result.path
     say('DolphinTool is ready.', 'good')
@@ -121,7 +121,7 @@ pickDolphinButton.addEventListener('click', async () => {
 })
 
 document.getElementById('pick-source').addEventListener('click', async () => {
-  const result = await window.netshellBuilder.pickSource(jobSelect.value)
+  const result = await window.netstarBuilder.pickSource(jobSelect.value)
   if (result.ok) {
     sourceInput.value = result.path
     say('')
@@ -132,7 +132,7 @@ document.getElementById('pick-source').addEventListener('click', async () => {
 })
 
 document.getElementById('pick-output').addEventListener('click', async () => {
-  const result = await window.netshellBuilder.pickOutput()
+  const result = await window.netstarBuilder.pickOutput()
   if (result.ok) outputInput.value = result.path
   else if (!result.cancelled) say(result.error || 'That folder could not be used.', 'bad')
 })
@@ -141,7 +141,7 @@ runButton.addEventListener('click', async () => {
   if (running) return
   log.textContent = ''
   say('')
-  const result = await window.netshellBuilder.run({
+  const result = await window.netstarBuilder.run({
     job: jobSelect.value,
     source: sourceInput.value,
     output: outputInput.value,
@@ -157,7 +157,7 @@ getToolsButton.addEventListener('click', async () => {
   say('Getting the tools…')
   toolsLine.textContent = describeTools()
   try {
-    const result = await window.netshellBuilder.download()
+    const result = await window.netstarBuilder.download()
     toolState = result.tools || toolState
     if (result.ok) {
       const names = (result.got || []).join(' and ')
@@ -173,21 +173,21 @@ getToolsButton.addEventListener('click', async () => {
   }
 })
 
-window.netshellBuilder.onTools((value) => {
+window.netstarBuilder.onTools((value) => {
   toolState = value.tools || value
   if (value.dolphinTool) dolphinInput.value = value.dolphinTool
   toolsLine.textContent = describeTools()
 })
 
-window.netshellBuilder.onLog((text) => append(text))
+window.netstarBuilder.onLog((text) => append(text))
 
-window.netshellBuilder.onRunning(() => {
+window.netstarBuilder.onRunning(() => {
   running = true
   runButton.disabled = true
   say('Building…')
 })
 
-window.netshellBuilder.onDone((result) => {
+window.netstarBuilder.onDone((result) => {
   running = false
   runButton.disabled = false
   if (result.ok && result.folder) {

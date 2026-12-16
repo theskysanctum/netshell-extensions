@@ -4,7 +4,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron')
 
-contextBridge.exposeInMainWorld('netshellBuilder', {
+contextBridge.exposeInMainWorld('netstarBuilder', {
   state: () => ipcRenderer.invoke('builder:state'),
   pickSource: (job) => ipcRenderer.invoke('builder:pick-source', job),
   pickOutput: () => ipcRenderer.invoke('builder:pick-output'),

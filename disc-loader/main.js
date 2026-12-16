@@ -1,22 +1,22 @@
 'use strict'
 
-// NetShell Disc Loader: reads a disc in a drive and starts its ROM with the emulator its platform asks for.
+// NetStar Disc Loader: reads a disc in a drive and starts its ROM with the emulator its platform asks for.
 //
 // A folder counts as a disc when it holds three files:
 //
 //   root   marks the folder as a disc this loader owns; its content is not read
-//   emu    the platform key, in NetShell's ROM folder scheme (psx, saturn, gamecube, ...)
+//   emu    the platform key, in NetStar Shell's ROM folder scheme (psx, saturn, gamecube, ...)
 //   rom    one line: the ROM file, relative to the disc folder
 //
 // A drive is read whole: each drive's root and every folder under it are checked, so a disc can sit
 // at the root or inside folders. Discs that share a folder form a collection, and that folder's
 // path is the collection's name.
 //
-// The key picks the emulator through netshell-core, which detects what is installed and maps the
+// The key picks the emulator through netstar-core, which detects what is installed and maps the
 // platform to its own emulator or to a RetroArch core. Nothing here starts a download or reads the
 // web: the disc is the only source.
 //
-// NETSHELL_DISC_ROOT points the scan at one folder instead of the drives, so the format can be
+// NETSTAR_DISC_ROOT points the scan at one folder instead of the drives, so the format can be
 // tried without a disc. It is a test seam, not a setting.
 
 const { app, BrowserWindow, ipcMain } = require('electron')
@@ -24,7 +24,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
-const core = require('./vendor/netshell-core')
+const core = require('./vendor/netstar-core')
 
 const MARKER = 'root'
 const EMU_FILE = 'emu'
@@ -66,7 +66,7 @@ function isDirectory(target) {
  * scan for seconds.
  */
 function drives() {
-  const fixed = String(process.env.NETSHELL_DISC_ROOT || '').trim()
+  const fixed = String(process.env.NETSTAR_DISC_ROOT || '').trim()
   if (fixed) return [{ root: path.resolve(fixed), label: '', test: true }]
 
   let text = ''
@@ -91,19 +91,19 @@ function drives() {
 }
 
 /**
- * The folders NetShell installs emulators in: the shared emulators folder from gaming.json, one
+ * The folders NetStar Shell installs emulators in: the shared emulators folder from gaming.json, one
  * level into it, and the folder itself. That file is the one Settings → Advanced writes, so an
- * emulator the launcher already uses is found here too. The default matches NetShell's own.
+ * emulator the launcher already uses is found here too. The default matches NetStar Shell's own.
  */
-function netShellEmulatorRoots() {
-  const file = path.join(app.getPath('appData'), 'netshell', 'gaming.json')
+function netStarEmulatorRoots() {
+  const file = path.join(app.getPath('appData'), 'netstar-shell', 'gaming.json')
   let saved = {}
   try {
     saved = JSON.parse(fs.readFileSync(file, 'utf8')) || {}
   } catch {
     saved = {}
   }
-  const root = String(saved.emulatorsRoot || '').trim() || path.join(os.homedir(), 'NetShell', 'Emulators')
+  const root = String(saved.emulatorsRoot || '').trim() || path.join(os.homedir(), 'NetStar Shell', 'Emulators')
 
   const roots = []
   try {
@@ -117,9 +117,9 @@ function netShellEmulatorRoots() {
   return roots
 }
 
-/** The emulator each platform opens in, as NetShell's own registry keeps it; null when unset. */
-function netShellRegistry() {
-  const file = path.join(app.getPath('appData'), 'NetShell ROMs', 'emulators.json')
+/** The emulator each platform opens in, as NetStar Shell's own registry keeps it; null when unset. */
+function netStarRegistry() {
+  const file = path.join(app.getPath('appData'), 'NetStar ROMs', 'emulators.json')
   try {
     return fs.existsSync(file) ? core.EmulatorRegistry.load(file) : null
   } catch {
@@ -140,7 +140,7 @@ function readDisc(drive, folder, found, registry) {
 
   const problems = []
   if (!key) problems.push('The emu file is missing or empty.')
-  else if (!platform) problems.push(`"${key}" is not a platform key NetShell knows.`)
+  else if (!platform) problems.push(`"${key}" is not a platform key NetStar Shell knows.`)
   else if (!launcher) problems.push(`No emulator for ${platform.name} yet. Install one, or RetroArch.`)
   if (!rom) problems.push('The rom file is missing or empty.')
   else if (!fs.existsSync(romPath)) problems.push(`${rom} is not in the disc folder.`)
@@ -196,7 +196,7 @@ function discsUnder(drive, found, registry) {
  * a drive that keeps its letter is seen too. This is a handful of checks, not a scan.
  */
 function watchSignature() {
-  const fixed = String(process.env.NETSHELL_DISC_ROOT || '').trim()
+  const fixed = String(process.env.NETSTAR_DISC_ROOT || '').trim()
   if (fixed) {
     const root = path.resolve(fixed)
     return `${root}|${isFile(path.join(root, MARKER)) ? 1 : 0}`
@@ -215,9 +215,9 @@ let lastSignature = ''
 
 function scan() {
   lastSignature = watchSignature()
-  // RetroArch and the rest are looked for in NetShell's emulators folder as well as the usual places.
-  const found = core.wiring.detectEmulators({ extraRoots: netShellEmulatorRoots() })
-  const registry = netShellRegistry()
+  // RetroArch and the rest are looked for in NetStar Shell's emulators folder as well as the usual places.
+  const found = core.wiring.detectEmulators({ extraRoots: netStarEmulatorRoots() })
+  const registry = netStarRegistry()
   const discs = []
   for (const drive of drives()) {
     if (!isDirectory(drive.root)) continue
@@ -237,7 +237,7 @@ function start(payload) {
   const romPath = String((payload && payload.romPath) || '')
   const folder = String((payload && payload.folder) || '')
   try {
-    if (!core.platforms.find(slug)) throw new Error('That disc does not name a platform NetShell knows.')
+    if (!core.platforms.find(slug)) throw new Error('That disc does not name a platform NetStar Shell knows.')
     const disc = trimRoot(folder)
     const resolved = path.resolve(romPath)
     if (!resolved.startsWith(`${disc}${path.sep}`) || !isFile(path.join(disc, MARKER))) {
@@ -250,8 +250,8 @@ function start(payload) {
     if (!onDrive) throw new Error('That disc is not in the drive any more.')
     // The launch gets the same emulators the card showed: without them the core would look only in
     // the usual program folders and call a known emulator missing.
-    const found = core.wiring.detectEmulators({ extraRoots: netShellEmulatorRoots() })
-    const result = core.library.launchFile({ slug, romPath: resolved, registry: netShellRegistry(), found })
+    const found = core.wiring.detectEmulators({ extraRoots: netStarEmulatorRoots() })
+    const result = core.library.launchFile({ slug, romPath: resolved, registry: netStarRegistry(), found })
     return { ok: true, emulator: result.emulator }
   } catch (error) {
     return { ok: false, error: String((error && error.message) || error) }

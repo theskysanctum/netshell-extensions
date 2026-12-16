@@ -59,7 +59,7 @@ function card(disc) {
     busy = true
     button.disabled = true
     say(`Starting ${disc.rom}…`)
-    const result = await window.netshellDisc.start({ slug: disc.slug, romPath: disc.romPath, folder: disc.folder })
+    const result = await window.netstarDisc.start({ slug: disc.slug, romPath: disc.romPath, folder: disc.folder })
     busy = false
     if (result && result.ok) {
       say(`Started ${disc.rom} in ${result.emulator}.`, 'good')
@@ -96,7 +96,7 @@ function sections(discs) {
 
 async function refresh(quiet = false) {
   if (!quiet) say('Reading the drives…')
-  const state = await window.netshellDisc.scan()
+  const state = await window.netstarDisc.scan()
   const discs = (state && state.discs) || []
   list.replaceChildren(...sections(discs))
   empty.hidden = discs.length > 0
@@ -114,6 +114,6 @@ refresh()
 window.addEventListener('focus', () => {
   if (!busy) refresh(true)
 })
-window.netshellDisc.onChanged(() => {
+window.netstarDisc.onChanged(() => {
   if (!busy) refresh(true)
 })

@@ -1,6 +1,6 @@
 'use strict'
 
-// NetShell Disc Builder: makes a disc image that can be burnt or handed to an emulator, from a
+// NetStar Disc Builder: makes a disc image that can be burnt or handed to an emulator, from a
 // folder or from another image. It is a thin front end for three command-line tools:
 //
 //   xorriso      a folder to an ISO9660 + Joliet image (PS2, Dreamcast data discs, plain data)
@@ -18,7 +18,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { spawn, spawnSync } = require('node:child_process')
-const core = require('./vendor/netshell-core')
+const core = require('./vendor/netstar-core')
 
 const TOOLS = ['xorriso', 'extract-xiso', 'chdman', 'DolphinTool']
 const DOLPHIN_PAGE = 'https://dolphin-emu.org/download/'
@@ -121,7 +121,7 @@ function sizeText(bytes) {
 }
 
 async function downloadFile(url, target) {
-  const response = await fetch(url, { headers: { 'User-Agent': 'NetShell-Disc-Builder' } })
+  const response = await fetch(url, { headers: { 'User-Agent': 'NetStar-Disc-Builder' } })
   if (!response.ok) throw new Error(`The download answered ${response.status}.`)
   const bytes = Buffer.from(await response.arrayBuffer())
   fs.mkdirSync(path.dirname(target), { recursive: true })
@@ -145,7 +145,7 @@ function runAndWait(file, args) {
 /** A zip is unpacked with PowerShell's own Expand-Archive; a MAME installer unpacks itself. */
 async function releaseAsset(repo, pattern) {
   const response = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-    headers: { 'User-Agent': 'NetShell-Disc-Builder', Accept: 'application/vnd.github+json' },
+    headers: { 'User-Agent': 'NetStar-Disc-Builder', Accept: 'application/vnd.github+json' },
   })
   if (!response.ok) throw new Error(`The release page answered ${response.status}.`)
   const release = await response.json()
@@ -170,7 +170,7 @@ function findFile(folder, name) {
 
 /** The newest Windows x64 package that Dolphin's download page names. */
 async function dolphinPackage() {
-  const response = await fetch(DOLPHIN_PAGE, { headers: { 'User-Agent': 'NetShell-Disc-Builder' } })
+  const response = await fetch(DOLPHIN_PAGE, { headers: { 'User-Agent': 'NetStar-Disc-Builder' } })
   if (!response.ok) throw new Error(`Dolphin's download page answered ${response.status}.`)
   const page = await response.text()
   const match = page.match(/https:\/\/dl\.dolphin-emu\.org\/releases\/[^"'\s]+?-x64\.7z/i)
@@ -203,7 +203,7 @@ async function installTool(name, log) {
   const source = TOOL_SOURCES[name]
   if (!source) throw new Error(`${name} has no download here.`)
 
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), `netshell-get-${name.replace(/[^a-z0-9]/gi, '')}-`))
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), `netstar-get-${name.replace(/[^a-z0-9]/gi, '')}-`))
   try {
     if (source.form === 'dolphin') {
       const pack = await dolphinPackage()
@@ -481,7 +481,7 @@ function run(payload) {
       return { ok: false, error: String(error.message || error) }
     }
     // The tree is staged outside the source and outside the output, then the ISO is built from it.
-    staging = fs.mkdtempSync(path.join(os.tmpdir(), 'netshell-loader-'))
+    staging = fs.mkdtempSync(path.join(os.tmpdir(), 'netstar-loader-'))
     try {
       writeLoaderTree(plan, staging)
     } catch (error) {
